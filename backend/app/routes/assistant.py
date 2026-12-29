@@ -651,18 +651,19 @@ def _execute_query_uncached(req: AssistantQueryRequest):
         if general and re.search(r'\b(?:top|rank(?:ing|ed)?|most (?:prolific|productive))\b.*\b(?:authors?|researchers?)\b|\b(?:(?:authors?|researchers?)\b.*|who\s+(?:has|have)\s+(?:the\s+)?)\bmost\s+(?:papers|publications)', lower):
             return _ranking_answer('author', q, year_from, year_to)
 
-        # A named trend can put "per year" on either side of the subject.
+        # Annual trends accept either wording, on either side of the subject.
+        annual = r'(?:per|each)\s+year'
         trend_subject = re.fullmatch(
-            r'how many (?:papers|publications) (?:did|does) (.+?) publish per year' + _YEAR_PHRASE + r'[?!.]*', q, re.I)
+            rf'how many (?:papers|publications) (?:did|does) (.+?) publish {annual}' + _YEAR_PHRASE + r'[?!.]*', q, re.I)
         if not trend_subject:
             trend_subject = re.fullmatch(
-                r'how many (?:papers|publications) per year (?:did|does) (.+?) publish' + _YEAR_PHRASE + r'[?!.]*', q, re.I)
+                rf'how many (?:papers|publications) {annual} (?:did|does) (.+?) publish' + _YEAR_PHRASE + r'[?!.]*', q, re.I)
         corpus_trend = re.fullmatch(
-            r'how many (?:papers|publications) were published per year' + _YEAR_PHRASE + r'[?!.]*', q, re.I)
-        if corpus_trend or trend_subject or re.search(r'\b(?:publication|publishing|paper)\s+trend|\bpublications?\s+per\s+year|\bpapers?\s+per\s+year', lower):
+            rf'how many (?:papers|publications) (?:were|are) published {annual}' + _YEAR_PHRASE + r'[?!.]*', q, re.I)
+        if corpus_trend or trend_subject or re.search(rf'\b(?:publication|publishing|paper)\s+trend|\b(?:publications?|papers?)\s+{annual}', lower):
             subject = None
             subject_match = trend_subject or re.search(
-                r'\b(?:trend|per\s+year)s?\s+(?:for|of|in|at|by)\s+(?!(?:19|20)\d{2}\b)(.+?)'
+                rf'\b(?:trend|{annual})s?\s+(?:for|of|in|at|by)\s+(?!(?:19|20)\d{{2}}\b)(.+?)'
                 + _YEAR_PHRASE + r'[?!.]*\s*$', q, re.I)
             if subject_match and _has_other_condition(subject_match.group(1)):
                 name = subject_match.group(1).strip().strip('“”"\'')
@@ -671,7 +672,7 @@ def _execute_query_uncached(req: AssistantQueryRequest):
                 if error:
                     return error
                 subject = found[0]
-            elif not general and not corpus_trend:
+            elif not corpus_trend and _has_other_condition(re.sub(r'\beach\s+year\b', 'per year', q, flags=re.I)):
                 return _answer('outside_scope',
                                'A trend can be shown for all of DBLP, or for one venue or author, as in “publication trend for VLDB”.',
                                code='trend_subject_not_understood')

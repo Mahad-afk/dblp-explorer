@@ -625,6 +625,31 @@ class IntelligenceAPI(TestCase):
                     self.assertEqual(answer['answer'], expected['answer'])
                     self.assertEqual(answer['calculations'], expected['calculations'])
 
+    def test_each_year_questions_match_per_year_trends(self):
+        cases = (
+            ('Papers each year', 'Papers per year'),
+            ('How many papers are published each year', 'Papers per year'),
+            ('How many papers were published each year', 'Papers per year'),
+            ('Publications each year for Test Journal', 'Papers per year for Test Journal'),
+            ('Papers each year by New Researcher', 'Papers per year by New Researcher'),
+            ('How many papers does Test Journal publish each year', 'Papers per year for Test Journal'),
+            ('How many papers did New Researcher publish each year', 'Papers per year for New Researcher'),
+            ('How many papers each year did New Researcher publish', 'Papers per year for New Researcher'),
+        )
+        for question, reference in cases:
+            for period in ('', ' since 2000'):
+                with self.subTest(question=question, period=period):
+                    expected = self.ask(reference + period + '?')
+                    self.assertEqual(expected['status'], 'answered', expected)
+                    answer = self.ask(question + period + '?')
+                    for key in ('status', 'answer', 'sources', 'calculations'):
+                        self.assertEqual(answer[key], expected[key], answer)
+
+        answer = self.ask('Papers each year in Atlantis?')
+        self.assertEqual(answer['status'], 'not_found', answer)
+        answer = self.ask('Papers each year about graph algorithms?')
+        self.assertEqual(answer['status'], 'outside_scope', answer)
+
     def test_per_year_publish_questions_match_named_trends(self):
         for name in ('New Researcher', 'Test Journal'):
             expected = self.ask(f'Papers per year for {name}')
