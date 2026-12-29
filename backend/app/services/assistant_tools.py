@@ -229,7 +229,12 @@ def corpus_count(year_from: int | None = None, year_to: int | None = None,
     return Evidence('calculation', row, description, filters)
 
 
-def entity_count(kind: EntityKind) -> Evidence:
+def entity_count(kind: EntityKind | Literal['topic']) -> Evidence:
+    if kind == 'topic':
+        require_fields('topics', {'topic_id'}, label=TITLE_CLASSIFICATION_LABEL)
+        row = _select('SELECT count(*) AS topic_count FROM topics')[0]
+        return Evidence('calculation', row, f'COUNT(*) over project topics: {TITLE_CLASSIFICATION_LABEL}',
+                        {'classification_label': TITLE_CLASSIFICATION_LABEL})
     table, id_field, sql = {
         'author': ('authors', 'author_id', 'SELECT count(*) AS author_count FROM authors'),
         'venue': ('venues', 'venue_id', 'SELECT count(*) AS venue_count FROM venues'),

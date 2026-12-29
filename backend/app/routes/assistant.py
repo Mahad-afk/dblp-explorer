@@ -872,10 +872,17 @@ def _execute_query_uncached(req: AssistantQueryRequest):
             r'(?:i\s+(?:would\s+like|want)\s+to\s+know\s+))', '', q, flags=re.I)
         dataset = r'(?:(?:the|this)\s+)?(?:(?:dblp\s+)?(?:database|dataset|corpus)|dblp)'
         entity_match = re.fullmatch(
-            r'how\s+many\s+(?:dblp\s+)?(authors|researchers|venues)'
+            r'how\s+many\s+(?:dblp\s+)?(authors|researchers|venues|topics)'
             r'(?:\s+does\s+' + dataset + r'\s+(?:have|contain)|'
             r'(?:\s+are(?:\s+(?:there|stored))?)?(?:\s+in\s+' + dataset + r')?)'
             r'[?!.]*', author_question, re.I)
+        if entity_match and entity_match.group(1).lower() == 'topics':
+            evidence = tools.entity_count('topic')
+            count = int(evidence.row['topic_count'])
+            return _answer('answered',
+                           f"The project defines {_counted(count, 'topic')} based on words in paper titles. "
+                           "DBLP does not record topics.",
+                           calculations=[_calculation(evidence)])
         if entity_match:
             kind = 'venue' if entity_match.group(1).lower() == 'venues' else 'author'
             evidence = tools.entity_count(kind)

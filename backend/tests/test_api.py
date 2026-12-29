@@ -806,6 +806,17 @@ class IntelligenceAPI(TestCase):
 
         self.assertNotEqual(self.ask('How many papers were published in 2020 about search?')['status'], 'answered')
 
+    def test_assistant_counts_project_topics(self):
+        total = len(self.get('/api/topics'))
+        for question in ('How many topics are there?', 'How many topics are in the database?'):
+            with self.subTest(question=question):
+                answer = self.ask(question)
+                self.assertEqual(answer['status'], 'answered', answer)
+                self.assertEqual(answer['calculations'][0]['result']['topic_count'], total)
+                self.assertIn(f'{total} topics', answer['answer'])
+                self.assertIn('words in paper titles', answer['answer'])
+                self.assertIn('DBLP does not record topics', answer['answer'])
+
     def test_assistant_counts_researchers_and_venues_in_the_dataset(self):
         overview = self.get('/api/overview')
         for question, entity, total in (
