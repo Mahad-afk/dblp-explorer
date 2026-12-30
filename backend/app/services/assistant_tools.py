@@ -629,20 +629,33 @@ def newest_venue_publications(venue_id: int, limit: int = 10, *,
                     filters)
 
 
-def newest_author_publications(author_id: int, limit: int = 10) -> Evidence:
-    """List the newest dated papers of an exact author ID over all years."""
+def newest_author_publications(author_id: int, limit: int = 10, *,
+                               year_from: int | None = None, year_to: int | None = None) -> Evidence:
+    """List the newest dated papers of an exact author ID in the requested period."""
+    if year_from is not None and year_to is not None and year_from > year_to:
+        raise ValueError('The starting year must not exceed the ending year')
     limit = min(max(int(limit), 1), 10)
     require_fields('publication_authors', {'publication_id', 'author_id'})
     require_fields('publications', {'publication_id', 'db_key', 'title', 'year'})
+    filters = {'author_ids': [author_id], 'year_nulls': 'excluded', 'limit': limit,
+               'qualification': AUTHOR_IDENTITY_NOTE}
+    where = 'WHERE pa.author_id=? AND p.year IS NOT NULL'
+    params = [author_id]
+    if year_from is not None:
+        where += ' AND p.year >= ?'
+        params.append(year_from)
+        filters['year_from_inclusive'] = year_from
+    if year_to is not None:
+        where += ' AND p.year <= ?'
+        params.append(year_to)
+        filters['year_to_inclusive'] = year_to
     rows = _select(
         'SELECT DISTINCT p.publication_id, p.db_key, p.title, p.year '
-        'FROM publication_authors pa JOIN publications p ON p.publication_id=pa.publication_id '
-        'WHERE pa.author_id=? AND p.year IS NOT NULL '
-        'ORDER BY p.year DESC, p.publication_id LIMIT ?', (author_id, limit))
+        'FROM publication_authors pa JOIN publications p ON p.publication_id=pa.publication_id ' + where +
+        ' ORDER BY p.year DESC, p.publication_id LIMIT ?', (*params, limit))
     return Evidence('newest_author_publications', {'publications': rows},
                     'Dated publication records linked to the exact author ID, newest stored year first; publication ID breaks ties',
-                    {'author_ids': [author_id], 'year_nulls': 'excluded', 'limit': limit,
-                     'qualification': AUTHOR_IDENTITY_NOTE})
+                    filters)
 
 
 def title_classification(topic_name: str, year_from: int | None = None,

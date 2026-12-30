@@ -428,7 +428,7 @@ def _newest_papers_answer(subject: tools.Evidence, *, year_from: int | None = No
         evidence = tools.newest_venue_publications(int(subject.row['venue_id']), year_from=year_from, year_to=year_to)
         preposition = 'in'
     else:
-        evidence = tools.newest_author_publications(int(subject.row['author_id']))
+        evidence = tools.newest_author_publications(int(subject.row['author_id']), year_from=year_from, year_to=year_to)
         preposition = 'by'
     papers = evidence.row['publications']
     if not papers:
@@ -836,7 +836,8 @@ def _execute_query_uncached(req: AssistantQueryRequest):
         papers_by_match = re.search(
             r"^\s*(?:(?:what\s+(?:is|are)|what['’]s|tell\s+me|show(?:\s+me)?|list|find)\s+)?(?:the\s+)?"
             r"(?:last|latest|newest|(?:most\s+)?recent)\s+(?:paper|publication)(?P<list>s)?"
-            r"\s+by\s+(?P<author>.+?)[?!.]*\s*$", q, re.I)
+            # Only lists take a period. The singular question finds the latest year overall.
+            rf"\s+by\s+(?P<author>.+?)(?(list){_YEAR_PHRASE})[?!.]*\s*$", q, re.I)
         latest_paper_match = papers_by_match or re.search(
             r"^\s*(?:what\s+is|what's|tell\s+me)\s+(?!the\s+(?:last|latest|newest|most)\s)(?P<author>.+?)(?:'s)?\s+"
             r"(?:last|latest|newest|most\s+recent)\s+"
@@ -848,7 +849,8 @@ def _execute_query_uncached(req: AssistantQueryRequest):
             if error:
                 return error
             if papers_by_match and papers_by_match['list']:
-                return _newest_papers_answer(authors[0])
+                start, end = _year_bounds(q[papers_by_match.end('author'):])
+                return _newest_papers_answer(authors[0], year_from=start, year_to=end)
             author_source = _source(authors[0])
             evidence = tools.latest_author_publications(int(authors[0].row['author_id']))
             papers = evidence.row['publications']

@@ -1639,6 +1639,24 @@ class IntelligenceAPI(TestCase):
                 for field in ('status', 'answer', 'sources', 'calculations'):
                     self.assertEqual(answer[field], expected[field], question)
 
+    def test_newest_author_papers_filter_by_year(self):
+        for period, label, ids in (
+            (f'in {self.end}', f'in {self.end}', [4, 5]),
+            (f'since {self.end + 1}', f'from {self.end + 1} onward', [7, 6]),
+            (f'from {self.end} to {self.end + 1}', f'from {self.end} to {self.end + 1}', [6, 4, 5]),
+        ):
+            with self.subTest(period=period):
+                answer = self.ask(f'Newest papers by New Researcher {period}?')
+                self.assertEqual(answer['status'], 'answered', answer)
+                self.assertIn(f'New Researcher {label},', answer['answer'])
+                self.assertEqual([source['href'] for source in answer['sources']],
+                                 ['/authors/3', *(f'/papers/{n}' for n in ids)])
+                self.assertEqual([p['publication_id'] for p in answer['calculations'][0]['result']['publications']], ids)
+
+        empty = self.ask(f'Latest publications by "New Researcher" before {self.end}')
+        self.assertEqual(empty['limitation_code'], 'no_dated_author_publications')
+        self.assertIn(f'through {self.end - 1}', empty['answer'])
+
     def test_assistant_lists_the_newest_papers_in_a_venue(self):
         with duckdb.connect(str(self.use_fixture_copy())) as db:
             db.executemany("INSERT INTO publications VALUES (?, ?, 3, 'article', ?, ?)",
