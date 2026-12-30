@@ -229,6 +229,19 @@ def corpus_count(year_from: int | None = None, year_to: int | None = None,
     return Evidence('calculation', row, description, filters)
 
 
+def author_venue_count(author_id: int) -> Evidence:
+    """Count each known publication venue once for a resolved author."""
+    require_fields('publication_authors', {'publication_id', 'author_id'})
+    require_fields('publications', {'publication_id', 'venue_id'})
+    row = _select(
+        'SELECT count(DISTINCT p.venue_id) AS venue_count '
+        'FROM publication_authors pa JOIN publications p ON p.publication_id=pa.publication_id '
+        'WHERE pa.author_id=? AND p.venue_id IS NOT NULL', (author_id,))[0]
+    return Evidence('calculation', row,
+                    'Distinct non-null venue IDs on publications by the resolved author',
+                    {'author_id': author_id, 'qualification': AUTHOR_IDENTITY_NOTE})
+
+
 def entity_count(kind: EntityKind | Literal['topic']) -> Evidence:
     if kind == 'topic':
         require_fields('topics', {'topic_id'}, label=TITLE_CLASSIFICATION_LABEL)

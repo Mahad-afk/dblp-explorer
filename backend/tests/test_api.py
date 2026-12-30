@@ -1549,6 +1549,21 @@ class IntelligenceAPI(TestCase):
         self.assertEqual(answer['sources'][0]['kind'], 'venue')
         self.assertEqual(answer['calculations'][0]['result']['publication_count'], 4)
 
+    def test_count_venues_by_author(self):
+        with duckdb.connect(str(self.use_fixture_copy())) as db:
+            db.execute("INSERT INTO publications VALUES (20, 2001, NULL, 'article', 'Unknown venue', 'test/20')")
+            db.execute('INSERT INTO publication_authors VALUES (20, 3), (5, 3)')
+        for question in ('How many venues has New Researcher published in?',
+                         'In how many venues did New Researcher publish?'):
+            with self.subTest(question=question):
+                answer = self.ask(question)
+                self.assertEqual(answer['status'], 'answered', answer)
+                self.assertIn('2 distinct venues', answer['answer'])
+                self.assertEqual(answer['sources'][0]['href'], '/authors/3')
+                self.assertEqual(answer['calculations'][0]['result']['venue_count'], 2)
+        for name, status in (('Unknown Author', 'not_found'), ('Same Name', 'ambiguous')):
+            self.assertEqual(self.ask(f'How many venues has {name} published in?')['status'], status)
+
     def test_assistant_counts_author_papers_at_one_venue(self):
         question = 'How many papers did New Researcher publish in New Venue'
         for suffix, count in [('?', 3), (f' in {self.end}?', 1), (' in 2000?', 0)]:

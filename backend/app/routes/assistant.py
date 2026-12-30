@@ -824,6 +824,20 @@ def _execute_query_uncached(req: AssistantQueryRequest):
             source = _source(found[0])
             return _answer('answered', f"Found the DBLP record: {source['title']}.", sources=[source])
 
+        venue_count_match = re.fullmatch(
+            r'how\s+many\s+venues\s+has\s+(.+?)\s+published\s+in[?!.]*', q, re.I) or re.fullmatch(
+            r'in\s+how\s+many\s+venues\s+did\s+(.+?)\s+publish[?!.]*', q, re.I)
+        if venue_count_match:
+            authors, error = _resolve('author', venue_count_match.group(1).strip('"“” '))
+            if error:
+                return error
+            author = authors[0]
+            evidence = tools.author_venue_count(int(author.row['author_id']))
+            count = _counted(int(evidence.row['venue_count']), 'distinct venue')
+            return _answer('answered',
+                           f"{author.row['name']} has published in {count} in DBLP. Author names may group homonyms.",
+                           sources=[_source(author)], calculations=[_calculation(evidence)])
+
         papers_in_match = re.fullmatch(
             r'(?:(?:what are|show(?: me)?|list|find)\s+)?(?:the\s+)?'
             r'(?:latest|newest)\s+(?:papers|publications)\s+in\s+(.+?)' + _YEAR_PHRASE + r'[?!.]*', q, re.I)
