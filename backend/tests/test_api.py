@@ -1294,6 +1294,23 @@ class IntelligenceAPI(TestCase):
             self.assertEqual(answer['sources'][0]['href'], '/authors/3')
             self.assertEqual(answer['calculations'][0]['result']['coauthor_count'], 12)
 
+    def test_coauthor_counts_by_year(self):
+        with duckdb.connect(str(self.use_fixture_copy())) as db:
+            # Author 1 shares two papers, author 2 shares only an undated one.
+            db.execute('INSERT INTO publication_authors VALUES (5, 1), (4, 1), (8, 3), (8, 2)')
+        for verb, period, label, count in (
+            ('does', '', 'in DBLP.', 2),
+            ('does', ' since 2000', 'from 2000 onward', 1),
+            ('does', f' in {self.end}', f'in {self.end}', 1),
+            ('did', f' in {self.end}', f'in {self.end}', 1),
+            ('did', ' from 2000 to 2005', 'from 2000 to 2005', 0),
+        ):
+            with self.subTest(verb=verb, period=period):
+                answer = self.ask(f'How many coauthors {verb} New Researcher have{period}?')
+                self.assertEqual(answer['status'], 'answered', answer)
+                self.assertIn(label, answer['answer'])
+                self.assertEqual(answer['calculations'][0]['result']['coauthor_count'], count)
+
     def test_assistant_coauthor_count_requires_one_author(self):
         solo = self.ask('How many coauthors does Solo Researcher have?')
         self.assertIn('0 distinct coauthors', solo['answer'])
