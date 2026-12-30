@@ -243,6 +243,36 @@ def entity_count(kind: EntityKind | Literal['topic']) -> Evidence:
     return Evidence('calculation', _select(sql)[0], f'COUNT(*) over every stored {kind} record', {})
 
 
+def published_author_count(year_from: int | None = None, year_to: int | None = None,
+                           *, venue_id: int | None = None) -> Evidence:
+    if year_from is not None and year_to is not None and year_from > year_to:
+        raise ValueError('The starting year must not exceed the ending year')
+    require_fields('authors', {'author_id'})
+    require_fields('publication_authors', {'publication_id', 'author_id'})
+    require_fields('publications', {'publication_id', 'venue_id', 'year'})
+    conditions = []
+    params = []
+    filters = {}
+    if venue_id is not None:
+        conditions.append('p.venue_id = ?')
+        params.append(venue_id)
+        filters['venue_id'] = venue_id
+    if year_from is not None:
+        conditions.append('p.year >= ?')
+        params.append(year_from)
+        filters['year_from_inclusive'] = year_from
+    if year_to is not None:
+        conditions.append('p.year <= ?')
+        params.append(year_to)
+        filters['year_to_inclusive'] = year_to
+    where = ' WHERE ' + ' AND '.join(conditions) if conditions else ''
+    row = _select(
+        'SELECT count(DISTINCT a.author_id) AS author_count FROM publications p '
+        'JOIN publication_authors pa ON pa.publication_id=p.publication_id '
+        'JOIN authors a ON a.author_id=pa.author_id' + where, tuple(params))[0]
+    return Evidence('calculation', row, 'COUNT(DISTINCT author_id) over matching publications', filters)
+
+
 def venue_ranking(limit: int = 10, year_from: int | None = None,
                   year_to: int | None = None, *, author_id: int | None = None) -> Evidence:
     limit = min(max(int(limit), 1), 10)

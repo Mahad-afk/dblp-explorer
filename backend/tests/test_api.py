@@ -1084,6 +1084,53 @@ class IntelligenceAPI(TestCase):
         # A total is a count of stored records, including equal names and unused venues.
         self.assertEqual((overview['total_authors'], overview['total_venues']), (5, 3))
 
+    def test_assistant_counts_distinct_authors_published_in_a_venue(self):
+        # Two authors share a name, and the same author appears on several papers.
+        profile = self.get('/api/venues/1')
+        answer = self.ask('How many researchers published in Test Journal?')
+        self.assertEqual(answer['status'], 'answered', answer)
+        self.assertIn('3 distinct authors', answer['answer'])
+        self.assertEqual(answer['sources'][0]['href'], '/venues/1')
+        calculation = answer['calculations'][0]
+        self.assertEqual(calculation['result']['author_count'], profile['author_count'])
+        self.assertEqual(calculation['filters'], {'venue_id': 1})
+
+        empty = self.ask('How many authors published in Empty Venue?')
+        self.assertEqual(empty['status'], 'answered', empty)
+        self.assertEqual(empty['calculations'][0]['result']['author_count'], 0)
+        missing = self.ask('How many researchers published in Unknown Venue?')
+        self.assertEqual(missing['status'], 'not_found', missing)
+        self.assertEqual(missing['limitation_code'], 'exact_entity_not_found')
+
+    def test_assistant_counts_distinct_publishing_authors_by_year(self):
+        # Author 3 published in both venues in the same year.
+        years = {'year_from_inclusive': self.end, 'year_to_inclusive': self.end}
+        for question, count, filters in (
+            (f'How many researchers published in {self.end}?', 2, years),
+            (f'How many authors published in New Venue in {self.end}?', 1, {**years, 'venue_id': 2}),
+            (f'How many researchers published in {self.end} at New Venue?', 1, {**years, 'venue_id': 2}),
+            (f'How many authors published between {self.start} and {self.end}?', 4,
+             {'year_from_inclusive': self.start, 'year_to_inclusive': self.end}),
+        ):
+            with self.subTest(question=question):
+                answer = self.ask(question)
+                self.assertEqual(answer['status'], 'answered', answer)
+                self.assertIn(str(self.end), answer['answer'])
+                calculation = answer['calculations'][0]
+                self.assertEqual(calculation['result']['author_count'], count)
+                self.assertEqual(calculation['filters'], filters)
+
+    def test_assistant_publishing_author_count_keeps_years_in_venue_names(self):
+        with duckdb.connect(str(self.use_fixture_copy())) as db:
+            db.execute("UPDATE venues SET name = 'Workshop in 2005' WHERE venue_id = 1")
+            db.execute("UPDATE venues SET name = '2005 Workshop' WHERE venue_id = 2")
+        for venue, venue_id, count in (('Workshop in 2005', 1, 3), ('2005 Workshop', 2, 2)):
+            with self.subTest(venue=venue):
+                answer = self.ask(f'How many authors published in {venue}?')
+                self.assertEqual(answer['status'], 'answered', answer)
+                self.assertEqual(answer['calculations'][0]['filters'], {'venue_id': venue_id})
+                self.assertEqual(answer['calculations'][0]['result']['author_count'], count)
+
     def test_assistant_does_not_ignore_conditions_in_entity_count_questions(self):
         for question in ('How many researchers are there in Berlin?',
                          'How many authors are in the database in 2020?',

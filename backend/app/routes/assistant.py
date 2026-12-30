@@ -292,6 +292,32 @@ def _year_phrase(year_from: int | None, year_to: int | None) -> str:
     return ''
 
 
+def _published_author_count_answer(period: str | None, venue_name: str | None) -> AssistantQueryResponse:
+    venue_id = None
+    sources = []
+    location = ''
+    if venue_name:
+        venues, error = _resolve('venue', venue_name.strip('“”"\''))
+        # Prefer an exact venue name, even if it ends in a year phrase.
+        if not venues and period is None:
+            trailing = re.fullmatch(rf'(.+?)\s+({_YEAR_FILTER})', venue_name, re.I)
+            if trailing:
+                venue_name, period = trailing.groups()
+                venues, error = _resolve('venue', venue_name.strip('“”"\''))
+        if error:
+            return error
+        venue = venues[0]
+        venue_id = int(venue.row['venue_id'])
+        sources.append(_source(venue))
+        location = f" in {venue.row['name']}"
+    year_from, year_to = _year_bounds(period or '')
+    evidence = tools.published_author_count(year_from, year_to, venue_id=venue_id)
+    authors = _counted(int(evidence.row['author_count']), 'distinct author')
+    text = f"{authors} published{location}{_year_phrase(year_from, year_to)}"
+    return _answer('answered', text.removesuffix('.') + '. Author names may group homonyms.',
+                   sources=sources, calculations=[_calculation(evidence)])
+
+
 def _corpus_count_answer(year_from: int | None, year_to: int | None,
                          paper_type: str | None = None) -> AssistantQueryResponse:
     evidence = tools.corpus_count(year_from, year_to, paper_type)
@@ -1036,6 +1062,12 @@ def _execute_query_uncached(req: AssistantQueryRequest):
             return _answer('answered',
                            f"The active DBLP dataset contains {_counted(count, kind + ' record')}.",
                            calculations=[_calculation(evidence)])
+
+        published_match = re.fullmatch(
+            rf'how\s+many\s+(?:authors|researchers)\s+published'
+            rf'(?:\s+({_YEAR_FILTER}))?(?:\s+(?:in|at)\s+(.+?))?[?!.]*', author_question, re.I)
+        if published_match and any(published_match.groups()):
+            return _published_author_count_answer(*published_match.groups())
 
         corpus_match = re.fullmatch(
             r'how\s+many\s+(?:dblp\s+)?(?:(conference|journal)\s+)?(?:papers|publications)'
