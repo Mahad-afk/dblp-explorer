@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { csvFilename, csvText, type CsvColumn } from '../lib/csv'
 import { BOARD_EVENT, isBoardItem, toggleBoardItem, type BoardItem } from '../lib/researchBoard'
 
 export function BoardButton({ item }: { item: Omit<BoardItem, 'addedAt'> }) {
@@ -29,20 +30,12 @@ export function CopyLinkButton() {
 
 export const PrintButton = () => <button type="button" onClick={() => window.print()}>Print</button>
 
-type CsvColumn<T> = { label: string; value: (row: T) => unknown }
-
-export function csvFileName(name: string) {
-  return `${name.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '') || 'export'}.csv`
-}
-
 export function CsvButton<T>({ name, rows, columns, label = 'Export CSV' }: { name: string; rows: T[]; columns: CsvColumn<T>[]; label?: string }) {
   const download = () => {
-    const cell = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`
-    const csv = [columns.map(c => cell(c.label)), ...rows.map(r => columns.map(c => cell(c.value(r))))].map(r => r.join(',')).join('\n')
-    const url = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }))
+    const url = URL.createObjectURL(new Blob([csvText(rows, columns)], { type: 'text/csv;charset=utf-8' }))
     const link = document.createElement('a')
     link.href = url
-    link.download = csvFileName(name)
+    link.download = csvFilename(name)
     link.click()
     URL.revokeObjectURL(url)
   }
